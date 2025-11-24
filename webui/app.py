@@ -17,6 +17,7 @@ from src.inference import run_inference
 DEFAULT_CHECKPOINT = "2024.04.28 14-08-55_merged_8195_encoder_epoch_700000.pt"
 HUGGINGFACE_REPO = "MariaLarchenko/modflows_color_encoder"
 CHECKPOINT_DIR = Path("checkpoints")
+SESSION_KEY = "modflows_results"
 
 
 @st.cache_resource(show_spinner=False)
@@ -143,6 +144,9 @@ def main() -> None:
         "the pretrained ModFlows encoder directly from your browser."
     )
 
+    if SESSION_KEY not in st.session_state:
+        st.session_state[SESSION_KEY] = None
+
     st.sidebar.header("1. Runtime and checkpoints")
     default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     device_choice = st.sidebar.selectbox(
@@ -159,6 +163,9 @@ def main() -> None:
         device = torch.device("cpu")
     st.sidebar.caption(f"Active device: {device}")
 
+    if device_choice == "cuda" and not torch.cuda.is_available():
+        st.sidebar.warning("CUDA was requested but is not available. Falling back to CPU.")
+
     checkpoint_area = st.sidebar.expander("Checkpoint", expanded=True)
     with checkpoint_area:
         st.markdown(
@@ -169,15 +176,21 @@ def main() -> None:
             "Checkpoint path",
             value=str(CHECKPOINT_DIR / DEFAULT_CHECKPOINT),
             help="Local file containing the encoder weights.",
+            key="checkpoint_path",
         )
         if st.button("Download official checkpoint", use_container_width=True):
             with st.spinner("Fetching weights from Hugging Face Hub…"):
                 try:
                     downloaded_path = download_default_checkpoint()
                     st.success(f"Downloaded to {downloaded_path}")
-                    checkpoint_path_input = str(downloaded_path)
+                    st.session_state.checkpoint_path = str(downloaded_path)
                 except Exception as exc:  # noqa: BLE001
                     st.error(f"Download failed: {exc}")
+        if not Path(checkpoint_path_input).expanduser().exists():
+            st.info(
+                "Checkpoint file not found yet. Use the download button above or "
+                "update the path to an existing encoder file before running."
+            )
 
     st.sidebar.header("2. Inference settings")
     steps = st.sidebar.slider("Flow steps", min_value=2, max_value=100, value=8)
@@ -205,10 +218,10 @@ def main() -> None:
         )
     with col_paths:
         content_path_text = st.text_input(
-            "Content image path (optional)", value="data/content/example.jpg"
+            "Content image path (optional)", value=""
         )
         style_path_text = st.text_input(
-            "Style image path (optional)", value="data/style/example.jpg"
+            "Style image path (optional)", value=""
         )
 
     content_im, style_im = _prepare_inputs(
@@ -218,13 +231,37 @@ def main() -> None:
         Path(style_path_text) if style_path_text else None,
     )
 
+    preview_cols = st.columns(2)
+    with preview_cols[0]:
+        st.caption("Content preview")
+        if content_im and content_im.exists():
+            st.image(str(content_im))
+        else:
+            st.info("Upload or select a content image to preview it here.")
+    with preview_cols[1]:
+        st.caption("Style preview")
+        if style_im and style_im.exists():
+            st.image(str(style_im))
+        else:
+            st.info("Upload or select a style image to preview it here.")
+
     if st.button("Run color transfer", type="primary", use_container_width=True):
         if not _validate_inputs(content_im, style_im):
             st.stop()
         checkpoint_path = Path(checkpoint_path_input).expanduser().resolve()
         if not checkpoint_path.exists():
-            st.error(f"Checkpoint not found: {checkpoint_path}")
-            st.stop()
+            if checkpoint_path.name == DEFAULT_CHECKPOINT:
+                with st.spinner("Checkpoint missing. Downloading the official weights…"):
+                    try:
+                        checkpoint_path = download_default_checkpoint()
+                        st.session_state.checkpoint_path = str(checkpoint_path)
+                        st.toast("Checkpoint downloaded. Proceeding with inference.")
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(f"Automatic download failed: {exc}")
+                        st.stop()
+            else:
+                st.error(f"Checkpoint not found: {checkpoint_path}")
+                st.stop()
 
         with st.spinner("Loading encoder and running inference…"):
             encoder = load_encoder(checkpoint_path, device)
@@ -247,17 +284,29 @@ def main() -> None:
                     compress=compress_factor,
                     crop=crop,
                 )
+                st.session_state[SESSION_KEY] = {
+                    "content": resized,
+                    "latent": latent,
+                    "styled": styled,
+                    "style": reference,
+                }
             except Exception as exc:  # noqa: BLE001
-                st.error(f"Inference failed: {exc}")
+                st.error(
+                    "Inference failed. Please double-check the checkpoint and image "
+                    f"files. Details: {exc}"
+                )
                 st.stop()
 
         st.success("Done! Preview and download your results below.")
+
+    if st.session_state[SESSION_KEY]:
+        results = st.session_state[SESSION_KEY]
         st.subheader("Outputs")
         show_cols = st.columns(4)
         for col, label, im in zip(
             show_cols,
             ["Content", "Latent", "Stylized", "Style reference"],
-            [resized, latent, styled, reference],
+            [results["content"], results["latent"], results["styled"], results["style"]],
         ):
             with col:
                 st.caption(label)
@@ -265,7 +314,7 @@ def main() -> None:
 
         with st.expander("Download stylized image"):
             buffer = io.BytesIO()
-            styled.save(buffer, format="PNG")
+            results["styled"].save(buffer, format="PNG")
             buffer.seek(0)
             st.download_button(
                 "Download PNG",

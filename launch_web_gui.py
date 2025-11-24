@@ -42,6 +42,10 @@ def launch_streamlit(app_path: Path) -> None:
             str(app_path),
             "--server.headless",
             "true",
+            "--server.address",
+            "0.0.0.0",
+            "--server.port",
+            "8501",
         ],
         check=True,
     )

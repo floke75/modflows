@@ -75,11 +75,13 @@ pipeline and automatically downloads the official checkpoint.
    python3 launch_web_gui.py
    ```
    The script upgrades `pip`, installs all required packages (including the GUI
-   dependencies), and then starts the Streamlit app on port 8501.
+   dependencies), and then starts the Streamlit app on port 8501 and binds it to
+   all interfaces so you can open it from another machine if desired.
 2. Open the printed URL in your browser. Upload a content image and a style
    reference, adjust the sliders for flow steps and strength, and click **Run
-   color transfer**. The app previews the content, latent, stylized output, and
-   the style reference side by side with a download button for the result.
+   color transfer**. The app previews the content/style inputs before running
+   and caches the most recent results (content, latent, stylized output, style
+   reference) alongside a download button for the stylized PNG.
 
 If you prefer manual control, you can also start the dashboard yourself after
 installing the dependencies:
