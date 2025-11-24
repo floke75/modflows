@@ -65,6 +65,29 @@ Please refer to the
    python3 run_inference.py --help
    ```
 
+### Web GUI (beginner friendly)
+
+The repository ships with a Streamlit dashboard that wraps the full inference
+pipeline and automatically downloads the official checkpoint.
+
+1. Launch the guided installer and start the server:
+   ```bash
+   python3 launch_web_gui.py
+   ```
+   The script upgrades `pip`, installs all required packages (including the GUI
+   dependencies), and then starts the Streamlit app on port 8501.
+2. Open the printed URL in your browser. Upload a content image and a style
+   reference, adjust the sliders for flow steps and strength, and click **Run
+   color transfer**. The app previews the content, latent, stylized output, and
+   the style reference side by side with a download button for the result.
+
+If you prefer manual control, you can also start the dashboard yourself after
+installing the dependencies:
+```bash
+pip install -r requirements.txt
+streamlit run webui/app.py
+```
+
 ## How to clone and download pre-trained weights:
 ```
 git clone https://github.com/maria-larchenko/modflows.git

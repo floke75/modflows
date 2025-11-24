@@ -6,3 +6,6 @@ numpy>=1.26.4
 pillow>=10.2.0
 torch==2.5.1+cu130
 torchvision==0.20.1+cu130
+streamlit>=1.40.0
+huggingface-hub>=0.25.2
+tqdm>=4.66.5
